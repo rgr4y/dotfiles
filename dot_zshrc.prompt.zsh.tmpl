@@ -83,14 +83,16 @@ mode_tag() {
 # Resolve zone paths ONCE by type — thermal_zone numbering can shuffle across
 # boots, so match cpub (big) + cpul (little) + generic cpu-thermal by name, not
 # index. Shows the hotter cluster. Pure-zsh $(<file) reads = no fork per prompt.
-# Returns nothing on hosts without these zones (graceful elsewhere).
+# Returns nothing on hosts without these zones. (N) on the glob is required:
+# a bare no-match glob aborts this whole sourced file, so build_prompt never
+# registers and you get the default prompt.
 typeset -ga __ZP_CPU_TZ
 __zp_cpu_tz_init() {
   local z t
-  for z in /sys/class/thermal/thermal_zone*/; do
-    [[ -r ${z}type && -r ${z}temp ]] || continue
-    t=$(<"${z}type")
-    [[ $t == cpu_thermal_zone || $t == cpub_thermal_zone || $t == cpu-thermal || $t == cpul_thermal_zone ]] && __ZP_CPU_TZ+=("${z}temp")
+  for z in /sys/class/thermal/thermal_zone*(N-/); do
+    [[ -r $z/type && -r $z/temp ]] || continue
+    t=$(<"$z/type")
+    [[ $t == cpu_thermal_zone || $t == cpub_thermal_zone || $t == cpu-thermal || $t == cpul_thermal_zone ]] && __ZP_CPU_TZ+=("$z/temp")
   done
 }
 __zp_cpu_tz_init

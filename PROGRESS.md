@@ -12,3 +12,9 @@
 - **`make`:** stamps `# modified:` on published scripts and pushes lolf.art. It then checks the live stamps and runs `wrangler deploy` if any script is stale. It's idempotent. AGENTS.md requires running it before ending a session.
 - **Verification:** Alpine container with no https helper: plain git fails, builtin-git init+update OK. On vantr3k, `ssh -T git@github.com` and `git ls-remote` over the forwarded agent both work. `make` → `live ✓`.
 - **Verified by Rob:** clean install on vantr3k via `curl -sL lolf.art/ing.sh | sh`.
+
+## 2026-12-02 — prompt: survive hosts without CPU thermal zones
+- Outcome: `__zp_cpu_tz_init` uses `thermal_zone*(N-/)`.
+- Root cause: on Linux non-VM hosts with no `/sys/class/thermal/thermal_zone*`, the bare glob raised "no matches found". That aborted the rest of the sourced `.zshrc.prompt.zsh`, so `build_prompt` never registered and the default prompt showed. `-` is needed because the sysfs entries are symlinks; plain `/` would match nothing.
+- Changed: `dot_zshrc.prompt.zsh.tmpl`.
+- Verification: reproduced the abort in scratch; tested no-match (n=0, file continues) and a symlinked zone (detected); `zsh -n` on the rendered template (darwin render, so the thermal block itself was not rendered).
