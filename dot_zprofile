@@ -1,0 +1,15 @@
+# ~/.zprofile — agent sessions on ssh'd-in hosts. macOS keeps its own (.chezmoiignore).
+#
+# ssh forwards LC_CLAUDE_CODE (SendEnv; needs sshd AcceptEnv LC_*). Expose it as
+# CLAUDE_CODE and hand the session to plain bash: no zsh plugins/prompt, and
+# predictable globbing/quoting for agent-written commands.
+if [[ -n $LC_CLAUDE_CODE ]]; then
+  export CLAUDE_CODE=$LC_CLAUDE_CODE
+  if (( $+commands[bash] )); then
+    # zsh -lc 'cmd': carry the command over, or exec would drop it.
+    if [[ -n $ZSH_EXECUTION_STRING ]]; then
+      exec bash -lc "$ZSH_EXECUTION_STRING"
+    fi
+    exec bash -l
+  fi
+fi

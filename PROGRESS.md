@@ -18,3 +18,11 @@
 - Root cause: on Linux non-VM hosts with no `/sys/class/thermal/thermal_zone*`, the bare glob raised "no matches found". That aborted the rest of the sourced `.zshrc.prompt.zsh`, so `build_prompt` never registered and the default prompt showed. `-` is needed because the sysfs entries are symlinks; plain `/` would match nothing.
 - Changed: `dot_zshrc.prompt.zsh.tmpl`.
 - Verification: reproduced the abort in scratch; tested no-match (n=0, file continues) and a symlinked zone (detected); `zsh -n` on the rendered template (darwin render, so the thermal block itself was not rendered).
+
+## 2026-12-11 — agent env over ssh (LC_CLAUDE_CODE → CLAUDE_CODE)
+
+- Outcome: `create_dot_bash_profile` (create-only, never clobbers) maps `LC_CLAUDE_CODE` → `CLAUDE_CODE` and chains to `~/.profile`. `dot_zprofile` does the same, then execs `bash -l` (or `bash -lc "$ZSH_EXECUTION_STRING"` for `zsh -lc`). `.zprofile` ignored on darwin — the Mac's is hand-maintained.
+- Root cause (passthrough): `AcceptEnv LANG LC_*` is a distro/vendor addition (Debian, macOS `100-macos.conf`), not OpenSSH default ("default is not to accept any environment variables"). OpenWrt 25.12 openssh-server ships none, so the router dropped LC_CLAUDE_CODE.
+- Router 10.0.1.1: added `AcceptEnv LANG LC_*` to `/etc/ssh/sshd_config` (backup `.bak-acceptenv`), sshd restarted; conffile, survives sysupgrade. chonk (Debian 13) already accepts LC_*.
+- Verification: chonk, throwaway ZDOTDIR — login+stdin and `zsh -lc` both land in bash with CLAUDE_CODE=1; LC unset stays zsh; quoting and exit status preserved. chezmoi create_ verified against temp dest (creates when missing, leaves existing).
+- Follow-up: `.zprofile`/`.bash_profile` are login-only; `ssh host 'cmd'` runs non-login zsh/bash and skips both. ing.sh could add `AcceptEnv` on OpenSSH hosts lacking it.
