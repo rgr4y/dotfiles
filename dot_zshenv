@@ -1,0 +1,20 @@
+# ~/.zshenv — read by every zsh, including `ssh host 'cmd'` (non-login), which
+# .zprofile never sees. macOS keeps its own (.chezmoiignore).
+#
+# Agent sessions: ssh forwards LC_CLAUDE_CODE (SendEnv; sshd needs AcceptEnv
+# LC_*). Expose it as CLAUDE_CODE and hand the session to plain bash: no zsh
+# plugins/prompt, predictable globbing/quoting for agent-written commands.
+# Only the sshd-spawned shell switches (login, or -c); CLAUDE_CODE already set
+# means we're past the handoff, so zsh scripts run later stay zsh.
+if [[ -n $LC_CLAUDE_CODE && -z $CLAUDE_CODE ]] && (( $+commands[bash] )); then
+  export CLAUDE_CODE=$LC_CLAUDE_CODE
+  if [[ -n $ZSH_EXECUTION_STRING ]]; then
+    exec bash -c "$ZSH_EXECUTION_STRING"
+  elif [[ -o login ]]; then
+    exec bash -l
+  fi
+fi
+[[ -n $LC_CLAUDE_CODE && -z $CLAUDE_CODE ]] && export CLAUDE_CODE=$LC_CLAUDE_CODE
+
+# Host-specific bits (cargo env, etc.) — not managed here.
+[[ -r $HOME/.zshenv.local.zsh ]] && . $HOME/.zshenv.local.zsh

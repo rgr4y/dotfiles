@@ -21,8 +21,8 @@
 
 ## 2026-12-11 — agent env over ssh (LC_CLAUDE_CODE → CLAUDE_CODE)
 
-- Outcome: `create_dot_bash_profile` (create-only, never clobbers) maps `LC_CLAUDE_CODE` → `CLAUDE_CODE` and chains to `~/.profile`. `dot_zprofile` does the same, then execs `bash -l` (or `bash -lc "$ZSH_EXECUTION_STRING"` for `zsh -lc`). `.zprofile` ignored on darwin — the Mac's is hand-maintained.
+- Outcome: `create_dot_bash_profile` (create-only, never clobbers) maps `LC_CLAUDE_CODE` → `CLAUDE_CODE` and chains to `~/.profile`. `dot_zshenv` (not .zprofile — `ssh host 'cmd'` is non-login and skips it) does the same, then execs `bash -c "$ZSH_EXECUTION_STRING"` or `bash -l`; only for the sshd-spawned shell (login or -c) and only while CLAUDE_CODE is unset, so later zsh scripts stay zsh. Host-specific bits go in `~/.zshenv.local.zsh`. `.zshenv` ignored on darwin — the Mac's is hand-maintained.
 - Root cause (passthrough): `AcceptEnv LANG LC_*` is a distro/vendor addition (Debian, macOS `100-macos.conf`), not OpenSSH default ("default is not to accept any environment variables"). OpenWrt 25.12 openssh-server ships none, so the router dropped LC_CLAUDE_CODE.
 - Router 10.0.1.1: added `AcceptEnv LANG LC_*` to `/etc/ssh/sshd_config` (backup `.bak-acceptenv`), sshd restarted; conffile, survives sysupgrade. chonk (Debian 13) already accepts LC_*.
-- Verification: chonk, throwaway ZDOTDIR — login+stdin and `zsh -lc` both land in bash with CLAUDE_CODE=1; LC unset stays zsh; quoting and exit status preserved. chezmoi create_ verified against temp dest (creates when missing, leaves existing).
-- Follow-up: `.zprofile`/`.bash_profile` are login-only; `ssh host 'cmd'` runs non-login zsh/bash and skips both. ing.sh could add `AcceptEnv` on OpenSSH hosts lacking it.
+- Verification: chonk, throwaway ZDOTDIR — `zsh -c` and login+stdin land in bash with CLAUDE_CODE=1; zsh script and nested `zsh -c` after handoff stay zsh; LC unset stays zsh; quoting, exit status, `.zshenv.local.zsh` include OK. chezmoi create_ verified against temp dest (creates when missing, leaves existing).
+- Follow-up: hosts whose login shell is bash get CLAUDE_CODE only on login (`.bash_profile`); `ssh host 'cmd'` there doesn't. chonk's `~/.zshenv` (cargo env) must move to `~/.zshenv.local.zsh` before chezmoi applies there. ing.sh could add `AcceptEnv` on OpenSSH hosts lacking it.

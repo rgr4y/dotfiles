@@ -95,10 +95,10 @@ README.md
 .auto_sudo.zsh
 {{ end }}
 
-# .zprofile: Linux/ssh-target only (LC_CLAUDE_CODE -> bash handoff). The Mac's
-# ~/.zprofile is hand-maintained (pyenv, OrbStack, agent noglob) — home wins.
+# .zshenv: Linux/ssh-target only (LC_CLAUDE_CODE -> bash handoff). The Mac's
+# ~/.zshenv is hand-maintained (android-sdk PATH, brew agent sock) — home wins.
 {{ if eq .chezmoi.os "darwin" }}
-.zprofile
+.zshenv
 {{ end }}
 
 # repo-only files (not dotfiles for $HOME)
