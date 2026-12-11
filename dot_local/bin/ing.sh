@@ -247,6 +247,55 @@ if [ "$HAS_ZSH" -eq 1 ]; then
   fi
 fi
 
+# ── sshd: accept LC_* (agents ssh in with LC_CLAUDE_CODE → ~/.zshenv hands
+# them bash). Debian/macOS ship `AcceptEnv LANG LC_*`; upstream OpenSSH
+# (e.g. OpenWrt's package) accepts nothing. OpenSSH only; dropbear skipped.
+_sshd_acceptenv() {
+  # root or passwordless sudo (CAN_INSTALL alone is also true for linuxbrew)
+  [ "$(uname -s)" = Linux ] && { [ "$(id -u)" -eq 0 ] || [ -n "$SUDO" ]; } || return 0
+  _sshd="$(command -v sshd 2>/dev/null || true)"
+  [ -n "$_sshd" ] || { [ -x /usr/sbin/sshd ] && _sshd=/usr/sbin/sshd; } || return 0
+  _cfg=/etc/ssh/sshd_config
+  [ -f "$_cfg" ] || return 0
+  if ! _eff="$($SUDO "$_sshd" -T 2>/dev/null)"; then
+    echo "[ing] sshd -T failed — leaving AcceptEnv alone"; return 0
+  fi
+  if printf '%s\n' "$_eff" | grep -qi -E '^acceptenv (LC_\*|LC_CLAUDE_CODE)$'; then
+    echo "[ing] sshd AcceptEnv LC_* ✓"; return 0
+  fi
+
+  _line='AcceptEnv LANG LC_*'
+  _dropin=/etc/ssh/sshd_config.d/10-ing-acceptenv.conf
+  if grep -q -E '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' "$_cfg" \
+     && [ -d /etc/ssh/sshd_config.d ]; then
+    _undo="$SUDO rm -f $_dropin"
+    printf '# ing.sh: locale + LC_CLAUDE_CODE passthrough\n%s\n' "$_line" \
+      | $SUDO tee "$_dropin" >/dev/null
+  else
+    # global keyword: must land before the first Match block
+    $SUDO cp -p "$_cfg" "$_cfg.bak-ing"
+    _undo="$SUDO cp -p $_cfg.bak-ing $_cfg"
+    _tmp="$(mktemp)"
+    awk -v l="$_line" '!d && /^[[:space:]]*Match[[:space:]]/ {print "# ing.sh: locale + LC_CLAUDE_CODE passthrough"; print l; d=1}
+                       {print} END {if (!d) {print "# ing.sh: locale + LC_CLAUDE_CODE passthrough"; print l}}' \
+      "$_cfg" > "$_tmp"
+    $SUDO sh -c "cat '$_tmp' > '$_cfg'"
+    rm -f "$_tmp"
+  fi
+  if ! $SUDO "$_sshd" -t; then
+    $_undo; echo "[ing] WARNING: sshd -t rejected AcceptEnv — reverted"; return 0
+  fi
+
+  # Reload for new connections; existing sessions are untouched.
+  _pid="$(printf '%s\n' "$_eff" | awk 'tolower($1)=="pidfile"{print $2}')"
+  if [ -n "$_pid" ] && [ -s "$_pid" ] && $SUDO kill -HUP "$(cat "$_pid")" 2>/dev/null; then
+    echo "[ing] sshd AcceptEnv LC_* added, sshd reloaded ✓"
+  else
+    echo "[ing] sshd AcceptEnv LC_* added — reload sshd to apply"
+  fi
+}
+_sshd_acceptenv
+
 # ── chezmoi apply (dotfiles only — skip heavy package scripts) ──────────────
 # Clone transport. A forwarded agent that GitHub accepts → ssh. Otherwise https;
 # if git lacks its https helper (OpenWrt splits it into git-http), chezmoi's
