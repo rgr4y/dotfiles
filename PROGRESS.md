@@ -29,3 +29,12 @@
 - chonk: repo `.zshenv` installed by hand (old one → `~/.zshenv.bak-20261211`, cargo line → `~/.zshenv.local.zsh`, now sourced before the handoff so agents keep PATH). Real `ssh chonk 'cmd'` with LC set → bash + cargo on PATH; without → zsh.
 - Codex: `LC_CLAUDE_CODE = "1"` added to `~/.codex/config.toml` `[shell_environment_policy.set]` (backup `.bak-lcclaude`); TOML parses, not exercised in a live Codex session.
 - ing.sh: new `_sshd_acceptenv` step (Linux, root/sudo, OpenSSH only): if `sshd -T` lacks `acceptenv LC_*`, writes `/etc/ssh/sshd_config.d/10-ing-acceptenv.conf` (or inserts before first `Match` when no Include), `sshd -t` (reverts on failure), HUPs the pidfile. Router: original sshd_config restored, step re-added it via drop-in, idempotent second run, new connection receives LC_CLAUDE_CODE, drop-in in `sysupgrade -l` (keep.d covers sshd_config.d/). chonk: no-op ✓.
+
+## 2026-12-25: bootstrap scripts under `curl | sh`
+
+- Outcome: `abc.sh` now runs under POSIX sh; both scripts survive an unset `HOME`; `ing.sh` fetches the chezmoi installer over https and gives the fresh zsh the terminal.
+- Root cause: `abc.sh` was bash (`set -o pipefail`, `[[ ]]`, `<<<`) but gets piped to `sh`. Under dash it died on line 2 (`set: Illegal option -o pipefail`), so a GCE `startup-script: curl http://lolf.art/abc | sh` did nothing on every boot. Separately, `exec zsh -l` inherited the script pipe as stdin, so zsh ran what was left of the pipe and exited instead of opening a shell.
+- Changed files: `dot_local/bin/abc.sh`, `dot_local/bin/ing.sh`.
+- Verification: `shellcheck -s sh` (only the existing SC2086 info on `$GIT_SSH_COMMAND`), `dash -n` on both. `abc.sh` piped into dash with a sandbox `HOME`, twice: keys added once, editor block once, perms 700/600. `env -u HOME dash … --help` resolves `HOME` on macOS; the Linux passwd lookup was checked against a sample file only.
+- Not verified: nothing was run on a real GCE boot, on Alpine/busybox, or through a full `ing.sh` run. Whether GCE's startup runner leaves `HOME` unset is from memory, not tested.
+- Follow-up: not pushed and `make` not run, so lolf.art still serves the old scripts.

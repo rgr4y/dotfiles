@@ -2,6 +2,25 @@
 # POSIX sh: must run under dash / busybox ash (curl ... | sh on Alpine has no bash)
 set -eu
 
+# Cloud startup scripts and systemd units run without HOME; under `set -u` the
+# first use would abort with "HOME: parameter not set".
+if [ -z "${HOME:-}" ]; then
+  HOME="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)"
+  [ -n "$HOME" ] || HOME="$(awk -F: -v u="$(id -u)" '$3==u{print $6; exit}' /etc/passwd 2>/dev/null)"
+  # no getent and no passwd entry (macOS): ~user asks the directory service
+  if [ -z "$HOME" ]; then
+    _u="$(id -un)"
+    case "$_u" in
+      *[!A-Za-z0-9._-]*|"") ;;
+      *) _h="$(eval "echo ~$_u")"; case "$_h" in /*) HOME="$_h" ;; esac ;;
+    esac
+  fi
+  [ -n "$HOME" ] || { [ "$(id -u)" -eq 0 ] && HOME=/root; }
+  [ -n "$HOME" ] || { echo "[ing] FATAL: HOME is not set and can't be looked up"; exit 1; }
+  export HOME
+  echo "[ing] HOME was unset — using $HOME"
+fi
+
 DEFAULT_GITHUB_USERNAME=rgr4y
 
 # ── Parse flags ──────────────────────────────────────────────────────────────
@@ -178,7 +197,7 @@ SHIM
     chmod 755 "$_shim/install"
     echo "[ing] no 'install' binary — using cp shim"
   fi
-  PATH="${_shim:+$_shim:}$PATH" sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
+  PATH="${_shim:+$_shim:}$PATH" sh -c "$(curl -fsLS https://get.chezmoi.io)" -- -b "$HOME/.local/bin"
   [ -z "$_shim" ] || rm -rf "$_shim"
   # root: system-wide binary instead of /root/.local/bin. OpenWrt's PATH has
   # no /usr/local/bin, so take the first system dir that's actually on PATH.
@@ -425,8 +444,10 @@ fi
 if [ "$HAS_ZSH" -eq 1 ] && [ "${_DOTFILES_CHANGED:-0}" -eq 1 ]; then
   if [ "$_zsh_already_active" -eq 1 ]; then
     echo "[ing] zsh already running — run 'source ~/.zshrc' to reload config"
-  else
+  elif [ -t 1 ] && [ -r /dev/tty ]; then
+    # Under `curl ... | sh` stdin is the script. A zsh that inherits it would run
+    # whatever is left of the pipe and exit, so hand it the terminal instead.
     echo "[ing] launching fresh zsh..."
-    exec zsh -l
+    exec zsh -l </dev/tty
   fi
 fi
